@@ -1,5 +1,6 @@
 import type {
   Chord,
+  Contour,
   Difficulty,
   GeneratedBar,
   GeneratedNote,
@@ -14,8 +15,10 @@ import {
   isChordTone,
   scaleNotes,
 } from "./theory";
-import { pickPosition } from "./fretboard";
+import { ZONE_TARGET, pickPositionForTarget } from "./fretboard";
 import type { FretPosition } from "./types";
+
+type Zone = keyof typeof ZONE_TARGET;
 
 function randItem<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -132,6 +135,7 @@ function generateNoteNames(
   scale: readonly string[],
   count: number,
   ratio: number,
+  resolveTo: string[] | null,
 ): string[] {
   const names: string[] = [];
   names.push(nearestChordTone(chord, scale, null)); // 首音：和弦音
@@ -143,8 +147,22 @@ function generateNoteNames(
       names.push(stepwiseNonChordTone(prev, chord, scale));
     }
   }
-  // 尾音：和弦音（尽量靠近前一个音，避免大跳）
-  names.push(nearestChordTone(chord, scale, names[names.length - 1]));
+  // 尾音：默认取和弦音；若指定解决目标（如 G 和弦解决到 B/D），优先落在其中
+  const prev = names[names.length - 1];
+  if (resolveTo && resolveTo.length > 0) {
+    const valid = resolveTo.filter((n) => scale.includes(n));
+    const pool = (valid.length > 0 ? valid : resolveTo).filter(
+      (n) => n !== prev,
+    );
+    const target = pool.length > 0 ? pool : resolveTo;
+    // 选离 prev 最近的解决音，避免大跳
+    const last = [...target].sort(
+      (a, b) => scaleDist(scale, a, prev) - scaleDist(scale, b, prev),
+    )[0];
+    names.push(last);
+  } else {
+    names.push(nearestChordTone(chord, scale, prev));
+  }
   return names;
 }
 
@@ -161,18 +179,32 @@ function nonChordRole(
   return "neighbor";
 }
 
-/** 生成单小节解释（对齐 PRD 6.5 示例风格） */
-function buildExplanation(chord: Chord, notes: GeneratedNote[]): string {
+/** 音区中文标签 */
+const ZONE_LABEL: Record<Zone, string> = {
+  low: "低音区",
+  midLow: "中低音区",
+  mid: "中音区",
+  high: "高音区",
+  top: "最高音区",
+};
+
+/** 生成单小节解释（对齐 PRD 6.5 风格，并加入音区/解决说明） */
+function buildExplanation(
+  chord: Chord,
+  notes: GeneratedNote[],
+  zone: Zone,
+  extra: string,
+): string {
   const chordToneList = chord.notes.join("、");
   const nonChord = notes.filter((n) => !n.isChordTone);
-  let text = `第 ${chord.degree} 级 ${chord.name} 和弦：${chordToneList} 是和弦音。`;
+  let text = `第 ${chord.degree} 级 ${chord.name} 和弦（${ZONE_LABEL[zone]}）：${chordToneList} 是和弦音。`;
   if (nonChord.length === 0) {
     text += `本小节全部使用和弦音，听起来非常稳定。`;
   } else {
     const parts = nonChord.map((n) => `${n.note}（${ROLE_LABEL[n.role]}）`);
     text += `其中 ${parts.join("、")} 用来连接和弦音，让旋律更流畅。`;
   }
-  text += `首尾音都落在和弦音上，与当前和弦贴合。`;
+  text += extra;
   return text;
 }
 
@@ -181,14 +213,24 @@ function generateBar(
   chord: Chord,
   difficulty: Difficulty,
   scale: readonly string[],
+  zone: Zone,
+  resolveTo: string[] | null,
+  resolveText: string,
 ): GeneratedBar {
   const rhythm = rhythmFor(difficulty);
   const count = rhythm.length;
-  const names = generateNoteNames(chord, scale, count, chordToneRatio(difficulty));
+  const names = generateNoteNames(
+    chord,
+    scale,
+    count,
+    chordToneRatio(difficulty),
+    resolveTo,
+  );
 
+  const target = ZONE_TARGET[zone];
   let prevPos: FretPosition | null = null;
   const notes: GeneratedNote[] = names.map((note, i) => {
-    const pos = pickPosition(note, prevPos);
+    const pos = pickPositionForTarget(note, target, prevPos);
     prevPos = pos;
 
     const chordTone = isChordTone(note, chord);
@@ -216,15 +258,57 @@ function generateBar(
     };
   });
 
-  return { chord, notes, explanation: buildExplanation(chord, notes) };
+  const extra =
+    resolveText ||
+    `首尾音都落在和弦音上，与当前和弦贴合。`;
+  return { chord, notes, explanation: buildExplanation(chord, notes, zone, extra) };
 }
 
-/** 生成完整的 4 小节 Solo（1645 进行） */
+/** 各旋律走向对应的 4 小节音区规划 */
+const CONTOUR_ZONES: Record<Contour, Zone[]> = {
+  lowToHigh: ["low", "midLow", "high", "top"],
+  highToLow: ["top", "high", "midLow", "low"],
+  midStable: ["mid", "mid", "high", "mid"],
+  callResponse: ["low", "high", "low", "high"],
+  ascending: ["low", "midLow", "mid", "high"],
+};
+
+export const CONTOURS: { value: Contour; label: string }[] = [
+  { value: "lowToHigh", label: "低起高收" },
+  { value: "highToLow", label: "高起低收" },
+  { value: "midStable", label: "中音稳定" },
+  { value: "callResponse", label: "问答句" },
+  { value: "ascending", label: "逐渐爬升" },
+];
+
+/**
+ * 生成完整的 4 小节 Solo（1645 进行）。
+ * - 按 contour 给每小节分配音区（八度规划），形成空间感
+ * - 末小节 G 和弦：C 是悬挂音，倾向解决到 B 或 D（和弦音收尾）
+ */
 export function generateSolo(
   difficulty: Difficulty,
   scaleType: ScaleType = "major",
+  contour: Contour = "lowToHigh",
   progression: Chord[] = PROGRESSION_1645,
 ): GeneratedBar[] {
   const scale = scaleNotes(scaleType);
-  return progression.map((chord) => generateBar(chord, difficulty, scale));
+  const zones = CONTOUR_ZONES[contour];
+
+  return progression.map((chord, i) => {
+    const isLast = i === progression.length - 1;
+    // 末小节（G）做解决：优先落到 B 或 D，预告回到 C
+    const resolveTo = isLast && chord.name === "G" ? ["B", "D"] : null;
+    const resolveText = resolveTo
+      ? `结尾落在 ${resolveTo.join(" 或 ")} 上：G 和弦里 C 是悬挂音，解决到和弦音 B/D 更稳，并为下一轮回到 C 做铺垫。`
+      : "";
+    return generateBar(
+      chord,
+      difficulty,
+      scale,
+      zones[i] ?? "mid",
+      resolveTo,
+      resolveText,
+    );
+  });
 }

@@ -53,6 +53,40 @@ export function pitchIndex(p: FretPosition): number {
 }
 
 /**
+ * 八度区目标音高（pitchIndex 体系），用于「旋律走向」规划：
+ * low≈低把位(6/5弦)、midLow≈4弦、mid≈3弦中区、high≈2弦、top≈1弦最高区。
+ */
+export const ZONE_TARGET = {
+  low: 3 * 7 + 5, // ≈ A2
+  midLow: 3 * 7 + 4, // ≈ G3
+  mid: 4 * 7 + 0, // ≈ C4
+  high: 4 * 7 + 2, // ≈ E4
+  top: 4 * 7 + 6, // ≈ B4
+} as const;
+
+/**
+ * 为某个音选取位置，使其音高尽量靠近目标八度区 target，
+ * 同时兼顾与上一个音的连贯（避免大跳）。
+ */
+export function pickPositionForTarget(
+  note: string,
+  target: number,
+  prev: FretPosition | null,
+): FretPosition {
+  const candidates = positionsOf(note);
+  if (candidates.length === 0) {
+    return { string: 3, fret: 5, note, octave: 4 };
+  }
+  const score = (c: FretPosition): number => {
+    const toTarget = Math.abs(pitchIndex(c) - target);
+    if (!prev) return toTarget;
+    const toPrev = Math.abs(pitchIndex(c) - pitchIndex(prev));
+    return 0.6 * toTarget + 0.4 * toPrev;
+  };
+  return candidates.reduce((best, c) => (score(c) < score(best) ? c : best));
+}
+
+/**
  * 为某个音选取最佳指板位置：
  * 在 la 指型范围内，挑选与上一个位置音高最接近的位置（避免大跳）。
  * 若无上一个位置，优先选靠近 5 品中心区域的位置。

@@ -1,9 +1,11 @@
-import type { Difficulty, ScaleType } from "../music/types";
+import type { Contour, Difficulty, ScaleType } from "../music/types";
+import { CONTOURS } from "../music/generator";
 import { TIMBRES, type Timbre } from "../audio/instruments";
 
 interface Props {
   difficulty: Difficulty;
   scaleType: ScaleType;
+  contour: Contour;
   timbre: Timbre;
   accompaniment: boolean;
   bpm: number;
@@ -11,6 +13,7 @@ interface Props {
   loading: boolean;
   onDifficultyChange: (d: Difficulty) => void;
   onScaleTypeChange: (s: ScaleType) => void;
+  onContourChange: (c: Contour) => void;
   onTimbreChange: (t: Timbre) => void;
   onAccompanimentChange: (on: boolean) => void;
   onBpmChange: (bpm: number) => void;
@@ -33,6 +36,7 @@ const SCALES: { value: ScaleType; label: string }[] = [
 export default function ControlPanel({
   difficulty,
   scaleType,
+  contour,
   timbre,
   accompaniment,
   bpm,
@@ -40,6 +44,7 @@ export default function ControlPanel({
   loading,
   onDifficultyChange,
   onScaleTypeChange,
+  onContourChange,
   onTimbreChange,
   onAccompanimentChange,
   onBpmChange,
@@ -115,6 +120,28 @@ export default function ControlPanel({
               }`}
             >
               {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 旋律走向 */}
+      <div className="mt-4">
+        <div className="mb-1 text-sm text-slate-400">
+          旋律走向（八度规划）
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {CONTOURS.map((c) => (
+            <button
+              key={c.value}
+              onClick={() => onContourChange(c.value)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                contour === c.value
+                  ? "bg-amber-500 text-slate-900"
+                  : "bg-slate-700 text-slate-300 hover:bg-slate-600"
+              }`}
+            >
+              {c.label}
             </button>
           ))}
         </div>

@@ -5,6 +5,14 @@ export type Difficulty = "beginner" | "easy" | "advanced";
 /** 音阶类型：七声（C 大调）/ 五声（C 大调五声，去 4、7 级） */
 export type ScaleType = "major" | "pentatonic";
 
+/** 旋律走向（八度/音区规划），对齐编曲思路 */
+export type Contour =
+  | "lowToHigh" // 低起高收
+  | "highToLow" // 高起低收
+  | "midStable" // 中音区稳定
+  | "callResponse" // 问答句
+  | "ascending"; // 逐渐爬升
+
 export type NoteRole = "root" | "third" | "fifth" | "passing" | "neighbor";
 
 export type Duration = "1/4" | "1/8" | "1/2";
@@ -62,6 +70,7 @@ export interface AppState {
   progression: Chord[];
   difficulty: Difficulty;
   scaleType: ScaleType;
+  contour: Contour;
   bpm: number;
   selectedPattern: "la";
   generatedSolo: GeneratedBar[];

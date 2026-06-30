@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Difficulty, GeneratedBar, ScaleType } from "./music/types";
+import type { Contour, Difficulty, GeneratedBar, ScaleType } from "./music/types";
 import { PROGRESSION_1645 } from "./music/theory";
 import { generateSolo } from "./music/generator";
 import { SoloPlayer } from "./audio/player";
@@ -14,11 +14,12 @@ import ExplanationPanel from "./components/ExplanationPanel";
 export default function App() {
   const [difficulty, setDifficulty] = useState<Difficulty>("beginner");
   const [scaleType, setScaleType] = useState<ScaleType>("major");
+  const [contour, setContour] = useState<Contour>("lowToHigh");
   const [timbre, setTimbre] = useState<Timbre>("clean");
   const [accompaniment, setAccompaniment] = useState(true);
   const [bpm, setBpm] = useState(90);
   const [solo, setSolo] = useState<GeneratedBar[]>(() =>
-    generateSolo("beginner", "major"),
+    generateSolo("beginner", "major", "lowToHigh"),
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -54,7 +55,7 @@ export default function App() {
 
   const handleGenerate = () => {
     handleStop();
-    setSolo(generateSolo(difficulty, scaleType));
+    setSolo(generateSolo(difficulty, scaleType, contour));
   };
 
   const handlePlay = async () => {
@@ -93,6 +94,7 @@ export default function App() {
           <ControlPanel
             difficulty={difficulty}
             scaleType={scaleType}
+            contour={contour}
             timbre={timbre}
             accompaniment={accompaniment}
             bpm={bpm}
@@ -100,6 +102,7 @@ export default function App() {
             loading={loading}
             onDifficultyChange={setDifficulty}
             onScaleTypeChange={setScaleType}
+            onContourChange={setContour}
             onTimbreChange={setTimbre}
             onAccompanimentChange={setAccompaniment}
             onBpmChange={setBpm}
