@@ -3,6 +3,7 @@ import type { Difficulty, GeneratedBar, ScaleType } from "./music/types";
 import { PROGRESSION_1645 } from "./music/theory";
 import { generateSolo } from "./music/generator";
 import { SoloPlayer } from "./audio/player";
+import type { Timbre } from "./audio/instruments";
 import ControlPanel from "./components/ControlPanel";
 import ChordTimeline from "./components/ChordTimeline";
 import SoloTable from "./components/SoloTable";
@@ -13,11 +14,14 @@ import ExplanationPanel from "./components/ExplanationPanel";
 export default function App() {
   const [difficulty, setDifficulty] = useState<Difficulty>("beginner");
   const [scaleType, setScaleType] = useState<ScaleType>("major");
+  const [timbre, setTimbre] = useState<Timbre>("clean");
+  const [accompaniment, setAccompaniment] = useState(true);
   const [bpm, setBpm] = useState(90);
   const [solo, setSolo] = useState<GeneratedBar[]>(() =>
     generateSolo("beginner", "major"),
   );
   const [isPlaying, setIsPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [activeBar, setActiveBar] = useState(-1);
   const [activeNote, setActiveNote] = useState(-1);
 
@@ -25,7 +29,7 @@ export default function App() {
 
   // 在 effect 内创建/销毁 player，避免 StrictMode 下「创建-清理」后实例已被 dispose 仍被引用导致没声音
   useEffect(() => {
-    const player = new SoloPlayer();
+    const player = new SoloPlayer("clean");
     player.setCallbacks(
       (pos) => {
         setActiveBar(pos.barIndex);
@@ -40,15 +44,27 @@ export default function App() {
     };
   }, []);
 
+  // 音色 / 伴奏变化时同步到 player
+  useEffect(() => {
+    playerRef.current?.setTimbre(timbre);
+  }, [timbre]);
+  useEffect(() => {
+    playerRef.current?.setAccompaniment(accompaniment);
+  }, [accompaniment]);
+
   const handleGenerate = () => {
     handleStop();
     setSolo(generateSolo(difficulty, scaleType));
   };
 
   const handlePlay = async () => {
-    if (solo.length === 0 || !playerRef.current) return;
+    const player = playerRef.current;
+    if (solo.length === 0 || !player) return;
+    setLoading(true);
+    await player.ready(); // 等采样加载完成，避免「没声音」
+    setLoading(false);
     setIsPlaying(true);
-    await playerRef.current.play(solo, bpm);
+    await player.play(solo, bpm);
   };
 
   const handleStop = () => {
@@ -77,10 +93,15 @@ export default function App() {
           <ControlPanel
             difficulty={difficulty}
             scaleType={scaleType}
+            timbre={timbre}
+            accompaniment={accompaniment}
             bpm={bpm}
             isPlaying={isPlaying}
+            loading={loading}
             onDifficultyChange={setDifficulty}
             onScaleTypeChange={setScaleType}
+            onTimbreChange={setTimbre}
+            onAccompanimentChange={setAccompaniment}
             onBpmChange={setBpm}
             onGenerate={handleGenerate}
             onPlay={handlePlay}

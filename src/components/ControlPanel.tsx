@@ -1,12 +1,18 @@
 import type { Difficulty, ScaleType } from "../music/types";
+import { TIMBRES, type Timbre } from "../audio/instruments";
 
 interface Props {
   difficulty: Difficulty;
   scaleType: ScaleType;
+  timbre: Timbre;
+  accompaniment: boolean;
   bpm: number;
   isPlaying: boolean;
+  loading: boolean;
   onDifficultyChange: (d: Difficulty) => void;
   onScaleTypeChange: (s: ScaleType) => void;
+  onTimbreChange: (t: Timbre) => void;
+  onAccompanimentChange: (on: boolean) => void;
   onBpmChange: (bpm: number) => void;
   onGenerate: () => void;
   onPlay: () => void;
@@ -27,10 +33,15 @@ const SCALES: { value: ScaleType; label: string }[] = [
 export default function ControlPanel({
   difficulty,
   scaleType,
+  timbre,
+  accompaniment,
   bpm,
   isPlaying,
+  loading,
   onDifficultyChange,
   onScaleTypeChange,
+  onTimbreChange,
+  onAccompanimentChange,
   onBpmChange,
   onGenerate,
   onPlay,
@@ -89,6 +100,26 @@ export default function ControlPanel({
         </Field>
       </div>
 
+      {/* 音色 */}
+      <div className="mt-4">
+        <div className="mb-1 text-sm text-slate-400">音色</div>
+        <div className="flex flex-wrap gap-1">
+          {TIMBRES.map((t) => (
+            <button
+              key={t.value}
+              onClick={() => onTimbreChange(t.value)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                timbre === t.value
+                  ? "bg-amber-500 text-slate-900"
+                  : "bg-slate-700 text-slate-300 hover:bg-slate-600"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* BPM */}
       <div className="mt-4">
         <div className="mb-1 flex items-center justify-between">
@@ -105,6 +136,17 @@ export default function ControlPanel({
           className="w-full accent-amber-500"
         />
       </div>
+
+      {/* 伴奏开关 */}
+      <label className="mt-4 flex cursor-pointer items-center gap-2">
+        <input
+          type="checkbox"
+          checked={accompaniment}
+          onChange={(e) => onAccompanimentChange(e.target.checked)}
+          className="h-4 w-4 accent-amber-500"
+        />
+        <span className="text-sm text-slate-300">和弦伴奏垫底</span>
+      </label>
 
       {/* 按钮 */}
       <div className="mt-5 flex flex-wrap gap-3">
@@ -130,9 +172,10 @@ export default function ControlPanel({
         ) : (
           <button
             onClick={onPlay}
-            className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white transition hover:bg-emerald-500"
+            disabled={loading}
+            className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            播放
+            {loading ? "音色加载中…" : "播放"}
           </button>
         )}
       </div>
